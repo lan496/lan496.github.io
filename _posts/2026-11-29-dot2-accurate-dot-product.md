@@ -1,6 +1,7 @@
 ---
 title: "2Sum and Dot2: a dot product as if in twice the working precision"
 excerpt: "Dot2 computes a dot product in plain doubles and still gets the answer a 106-bit computation would give. It works because the rounding error of a floating-point sum or product is itself a double, and 2Sum returns it exactly."
+use_math: true
 ---
 
 I recently fixed a rounding problem in [moyo](https://github.com/spglib/moyo) by replacing a 3x3 matrix product with a compensated one ([PR #536](https://github.com/spglib/moyo/pull/536)).
@@ -10,39 +11,55 @@ It is a short loop with no branches, and it returns the dot product as if it had
 This post is my attempt to understand why it works.
 The whole algorithm rests on one building block, [2Sum](https://en.wikipedia.org/wiki/2Sum), so most of the post is about that.
 
+Throughout, a formula such as $$a + b$$ means the exact real number, $$\mathrm{fl}(a + b)$$ means that number rounded to the nearest double, and an expression in code font such as `a + b` is evaluated in floating point.
+
 ## The problem: cancellation
 
-Take `n = 2^27` and compute `(n + 1)^2 + 0.5^2 - n (n + 2)` as a dot product:
+Take $$n = 2^{27}$$ and compute $$(n + 1)^2 + 0.5^2 - n (n + 2)$$ as a dot product $$x^\top y$$ with
 
-```text
-x = (n + 1,  0.5,  -n)
-y = (n + 1,  0.5,  n + 2)
-```
+$$
+x = (n + 1,\ 0.5,\ -n), \qquad y = (n + 1,\ 0.5,\ n + 2).
+$$
 
-Since `(n + 1)^2 - n (n + 2) = 1`, the exact answer is 1.25.
+Since $$(n + 1)^2 - n (n + 2) = 1$$, the exact answer is 1.25.
 In double precision the plain loop returns 0.
 
 Two things go wrong.
-`(n + 1)^2 = 2^54 + 2^28 + 1` needs 55 bits, so the product is rounded and the final 1 is lost.
-Then 0.25 is added to a number of size 2^54, where the spacing between doubles is 4, and it is lost as well.
+$$(n + 1)^2 = 2^{54} + 2^{28} + 1$$ needs 55 bits, so the product is rounded and the final 1 is lost.
+Then 0.25 is added to a number of size $$2^{54}$$, where the spacing between doubles is 4, and it is lost as well.
 The last term cancels everything that is left.
 
 The standard error bound says the same thing in general.
-With `eps = 2^-53` and `gamma_n = n eps / (1 - n eps)`, the plain dot product of length `n` satisfies
+With $$\mathrm{eps} = 2^{-53}$$ and $$\gamma_n = n\,\mathrm{eps} / (1 - n\,\mathrm{eps})$$, the plain dot product of length $$n$$ returns a result $$\mathrm{res}$$ with
 
-```text
-|res - x.y| <= gamma_n |x|.|y|
-```
+$$
+\lvert \mathrm{res} - x^\top y \rvert \le \gamma_n \lvert x \rvert^\top \lvert y \rvert,
+$$
 
-where `|x|.|y|` is the dot product of the absolute values.
+where $$\lvert x \rvert^\top \lvert y \rvert$$ is the dot product of the absolute values.
 The error is small relative to the terms, not relative to the result.
-Dividing by `|x.y|` gives a relative error of about `eps * cond`, where `cond = 2 |x|.|y| / |x.y|` is the condition number of the dot product.
-In the example `|x|.|y|` is about 3.6e16 and the result is 1.25, so nothing is left.
+Dividing by $$\lvert x^\top y \rvert$$ gives the relative error
+
+$$
+\frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \frac{\gamma_n}{2}\,\mathrm{cond}, \qquad
+\mathrm{cond} = \frac{2 \lvert x \rvert^\top \lvert y \rvert}{\lvert x^\top y \rvert},
+$$
+
+where $$\mathrm{cond}$$ is the condition number of the dot product.
+In the example $$\lvert x \rvert^\top \lvert y \rvert$$ is about $$3.6 \times 10^{16}$$ and the result is 1.25, so nothing is left.
+
+The bound is not pessimistic.
+The figure shows the measured relative error of the plain loop for 2000 random dot products of length 10, generated with a prescribed amount of cancellation and compared against rational arithmetic.
+
+![Relative error of the plain dot product against the condition number, on logarithmic axes. The points follow a straight line of slope one, about a factor of ten below the bound, and cross relative error one near a condition number of 1e16.](/assets/images/dot2/plain_error.png)
+
+The error grows in proportion to the condition number and stays about a factor of ten below the bound.
+Every factor of ten in $$\mathrm{cond}$$ costs one decimal digit, and at $$\mathrm{cond} \approx 10^{16}$$ the sixteen digits of a double are used up.
 
 ## 2Sum: the rounding error of a sum is a double
 
-Let `s = fl(a + b)` be the floating-point sum of two doubles, rounded to nearest.
-The rounding error `t = a + b - s` is itself a double, and it can be computed with five more floating-point operations:
+Let $$s = \mathrm{fl}(a + b)$$ be the floating-point sum of two doubles.
+The rounding error $$t = a + b - s$$ is itself a double, and it can be computed with five more floating-point operations:
 
 ```rust
 /// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly.
@@ -55,13 +72,13 @@ fn two_sum(a: f64, b: f64) -> (f64, f64) {
 ```
 
 This is 2Sum.
-The pair `(x, y)` represents `a + b` with no error at all, which is why the operation is called an error-free transformation.
+The pair $$(x, y)$$ represents $$a + b$$ with no error at all, which is why the operation is called an error-free transformation.
 For example, `two_sum(0.1, 0.2)` returns `(0.30000000000000004, -2.7755575615628914e-17)`: the familiar wrong digit and, next to it, exactly how wrong it is.
 
 Why is the error representable?
-It is a multiple of the last bit of the smaller operand, since `a`, `b`, and `s` all are.
+It is a multiple of the last bit of the smaller operand, since $$a$$, $$b$$, and $$s$$ all are.
 And it is no larger in magnitude than the smaller operand, because rounding to nearest never does worse than returning the larger operand unchanged.
-A multiple of the last bit of `b` that is no larger than `b` fits in the significand of a double.
+A multiple of the last bit of $$b$$ that is no larger than $$b$$ fits in the significand of a double.
 
 The five extra operations recover that error without leaving double precision.
 `z = x - a` is the amount that was actually added to `a`, and `x - z` is the amount of `a` that actually survived in `x`.
@@ -90,17 +107,17 @@ Dekker's version stops there.
 That is correct when `a` is the larger operand, because then `x - a` is computed without rounding.
 
 When `a` is the smaller operand, `x - a` can round, and the result is wrong.
-For `a = 1e-16` and `b = 1.0`, the sum is `x = 1.0`, but `x - a` rounds to `0.9999999999999999`, and Dekker's version returns an error of 1.11e-16 where the true error is 1e-16.
+For $$a = 10^{-16}$$ and $$b = 1$$, the sum is `x = 1.0`, but `x - a` rounds to `0.9999999999999999`, and Dekker's version returns an error of $$1.11 \times 10^{-16}$$ where the true error is $$10^{-16}$$.
 On 200,000 random pairs with no ordering, it was inexact for 46% of them.
 
 Knuth's version adds the mirror-image term `a - (x - z)`: the part of `a` that did not arrive in `x`.
-When `|a| >= |b|`, `x - z` returns `a` exactly, this term is zero, and the two algorithms return the same result.
+When $$\lvert a \rvert \ge \lvert b \rvert$$, `x - z` returns `a` exactly, this term is zero, and the two algorithms return the same result.
 So Knuth's version is Dekker's plus three operations that repair the case Dekker's excludes.
 
 | | Dekker (FastTwoSum) | Knuth (TwoSum) |
 | --- | --- | --- |
 | floating-point operations | 3 | 6 |
-| precondition | `a` is the larger operand in magnitude | none |
+| precondition | $$a$$ is the larger operand in magnitude | none |
 | for unordered input | compare and swap first | nothing to do |
 
 The choice is between a branch and three additions.
@@ -113,9 +130,9 @@ The three-operation form is implicit in Kahan's [compensated summation](https://
 
 ## TwoProduct: the same for a product
 
-A product has the same property: if `x = fl(a * b)`, then `a * b - x` is a double, provided nothing underflows.
+A product has the same property: if $$x = \mathrm{fl}(a b)$$, then $$a b - x$$ is a double, provided nothing underflows.
 With a fused multiply-add the error takes one operation.
-`a.mul_add(b, -x)` computes `a * b - x` with a single rounding at the end, and since the exact value is representable, that rounding changes nothing:
+`a.mul_add(b, -x)` computes $$a b - x$$ with a single rounding at the end, and since the exact value is representable, that rounding changes nothing:
 
 ```rust
 /// Return `(x, y)` with `x = fl(a * b)` and `x + y = a * b` exactly, if no underflow occurs.
@@ -127,7 +144,7 @@ fn two_product(a: f64, b: f64) -> (f64, f64) {
 ```
 
 This is Algorithm 3.5 (TwoProductFMA) of the paper.
-In the example above, `two_product(n + 1, n + 1)` returns `(2^54 + 2^28, 1)`: the lost 1 is back.
+In the example above, `two_product(n + 1, n + 1)` returns $$(2^{54} + 2^{28},\ 1)$$: the lost 1 is back.
 
 ## Dot2
 
@@ -155,22 +172,24 @@ At the end of the loop, `p` is the plain dot product, bit for bit.
 
 ## The identity behind it
 
-Write `h_k`, `r_k`, `p_k`, `q_k` for the values in iteration `k`.
+Write $$h_k$$, $$r_k$$, $$p_k$$, $$q_k$$ for the values after the $$k$$-th term, with $$p_1 = h_1$$.
 The two error-free transformations say, exactly,
 
-```text
-x_k y_k       = h_k + r_k     (two_product)
-p_{k-1} + h_k = p_k + q_k     (two_sum)
-```
+$$
+\begin{aligned}
+x_k y_k &= h_k + r_k && (k = 1, \dots, n), \\
+p_{k-1} + h_k &= p_k + q_k && (k = 2, \dots, n).
+\end{aligned}
+$$
 
-Summing the first line over `k` and telescoping the second gives
+Summing the first line over $$k$$ and telescoping the second gives
 
-```text
-x.y = p_n + (r_1 + q_2 + r_2 + ... + q_n + r_n)
-```
+$$
+x^\top y = p_n + \Bigl( r_1 + \sum_{k=2}^{n} (q_k + r_k) \Bigr).
+$$
 
 This is an equality between real numbers, with no approximation in it.
-The exact dot product is the plain result `p_n` plus a sum of `2n - 1` doubles, and the algorithm holds every one of them in its hands.
+The exact dot product is the plain result $$p_n$$ plus a sum of $$2n - 1$$ doubles, and the algorithm holds every one of them in its hands.
 The sum in parentheses is precisely the error of the plain dot product.
 
 So Dot2 does not compute the dot product more carefully.
@@ -178,38 +197,47 @@ It computes it as carelessly as the plain loop does, computes the resulting erro
 
 The trace of the example shows it:
 
-| k | exact product | h | r | p | q | s |
+| $$k$$ | $$x_k y_k$$ | $$h_k$$ | $$r_k$$ | $$p_k$$ | $$q_k$$ | `s` |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2^54 + 2^28 + 1 | 2^54 + 2^28 | 1 | 2^54 + 2^28 | | 1 |
-| 2 | 0.25 | 0.25 | 0 | 2^54 + 2^28 | 0.25 | 1.25 |
-| 3 | -(2^54 + 2^28) | -(2^54 + 2^28) | 0 | 0 | 0 | 1.25 |
+| 1 | $$2^{54} + 2^{28} + 1$$ | $$2^{54} + 2^{28}$$ | 1 | $$2^{54} + 2^{28}$$ | | 1 |
+| 2 | 0.25 | 0.25 | 0 | $$2^{54} + 2^{28}$$ | 0.25 | 1.25 |
+| 3 | $$-(2^{54} + 2^{28})$$ | $$-(2^{54} + 2^{28})$$ | 0 | 0 | 0 | 1.25 |
 
-The plain result is `p = 0`, its error is `s = 1.25`, and `p + s = 1.25` is the exact answer.
+The plain result is $$p_3 = 0$$, its error is 1.25, and `p + s` returns the exact answer 1.25.
 
 ## What still rounds
 
 If the identity is exact, where does Dot2 lose anything?
 Only in two places: the additions that accumulate `s`, and the final `p + s`.
 
-The terms of `s` are rounding errors, so each is smaller than the quantity it came from by a factor of `eps`: `|r_k| <= eps |h_k|` and `|q_k| <= eps |p_k|`.
-Their absolute values add up to something of order `n eps |x|.|y|`, the same size as the plain error bound.
-Summing them with ordinary floating-point additions commits a relative error of order `n eps` again, so the error of `s` is of order `(n eps)^2 |x|.|y|`.
-The final addition rounds `p + s` once, which costs a relative `eps` of the result.
+The terms of `s` are rounding errors, so each is smaller than the quantity it came from by a factor of $$\mathrm{eps}$$:
+
+$$
+\lvert r_k \rvert \le \mathrm{eps}\, \lvert h_k \rvert, \qquad \lvert q_k \rvert \le \mathrm{eps}\, \lvert p_k \rvert.
+$$
+
+Their absolute values add up to something of order $$n\,\mathrm{eps}\, \lvert x \rvert^\top \lvert y \rvert$$, the same size as the plain error bound.
+Summing them with ordinary floating-point additions commits a relative error of order $$n\,\mathrm{eps}$$ again, so the error of `s` is of order $$(n\,\mathrm{eps})^2 \lvert x \rvert^\top \lvert y \rvert$$.
+The final addition rounds $$p + s$$ once, which costs a relative $$\mathrm{eps}$$ of the result.
 
 That sketch is mine; the paper proves the precise statement (Proposition 5.5, if no underflow occurs):
 
-```text
-|res - x.y| <= eps |x.y| + gamma_n^2 |x|.|y|
-```
+$$
+\lvert \mathrm{res} - x^\top y \rvert \le \mathrm{eps}\, \lvert x^\top y \rvert + \gamma_n^2\, \lvert x \rvert^\top \lvert y \rvert.
+$$
 
 The first term is the unavoidable rounding of the result to a double.
-The second is the plain bound with one more factor of `gamma_n`, which is what a computation with 106 bits would give.
-Dividing by `|x.y|`, the relative error is at most `eps + gamma_n^2 cond / 2`.
+The second is the plain bound with one more factor of $$\gamma_n$$, which is what a computation with 106 bits would give.
+Dividing by $$\lvert x^\top y \rvert$$, the relative error is at most
+
+$$
+\mathrm{eps} + \frac{\gamma_n^2}{2}\,\mathrm{cond}.
+$$
 
 This also says where Dot2 stops helping.
-As long as `cond` is well below `1 / eps`, about 1e16, the second term is negligible and the result is accurate to the last bit or so.
-Beyond that the error grows like `eps^2 cond`, and near `cond = 1 / eps^2`, about 1e32, no digit is left.
-Dot2 buys one extra factor of `eps`, not exactness.
+As long as $$\mathrm{cond}$$ is well below $$1 / \mathrm{eps} \approx 10^{16}$$, the second term is negligible and the result is accurate to the last bit or so.
+Beyond that the error grows like $$\mathrm{eps}^2\, \mathrm{cond}$$, and near $$\mathrm{cond} = 1 / \mathrm{eps}^2 \approx 10^{32}$$ no digit is left.
+Dot2 buys one extra factor of $$\mathrm{eps}$$, not exactness.
 The same paper gives DotK for K-fold precision when that is not enough.
 
 ## Measuring it
@@ -217,19 +245,19 @@ The same paper gives DotK for K-fold precision when that is not enough.
 I generated dot products of length 10 with prescribed cancellation and compared both algorithms against rational arithmetic in Python.
 The table shows the median relative error; each sample is assigned to the nearest label on a logarithmic scale.
 
-| cond | plain | Dot2 |
+| $$\mathrm{cond}$$ | plain | Dot2 |
 | --- | --- | --- |
-| 1e4 | 4.3e-13 | 3.6e-17 |
-| 1e8 | 4.0e-9 | 3.6e-17 |
-| 1e12 | 4.4e-5 | 3.8e-17 |
-| 1e16 | 0.5 | 7.6e-17 |
-| 1e20 | 5e3 | 4.2e-13 |
-| 1e24 | 4e7 | 3.6e-9 |
-| 1e28 | 4e11 | 3.9e-5 |
-| 1e32 | 4e15 | 0.4 |
+| $$10^{4}$$ | $$4.3 \times 10^{-13}$$ | $$3.6 \times 10^{-17}$$ |
+| $$10^{8}$$ | $$4.0 \times 10^{-9}$$ | $$3.6 \times 10^{-17}$$ |
+| $$10^{12}$$ | $$4.4 \times 10^{-5}$$ | $$3.8 \times 10^{-17}$$ |
+| $$10^{16}$$ | $$0.5$$ | $$7.6 \times 10^{-17}$$ |
+| $$10^{20}$$ | $$5 \times 10^{3}$$ | $$4.2 \times 10^{-13}$$ |
+| $$10^{24}$$ | $$4 \times 10^{7}$$ | $$3.6 \times 10^{-9}$$ |
+| $$10^{28}$$ | $$4 \times 10^{11}$$ | $$3.9 \times 10^{-5}$$ |
+| $$10^{32}$$ | $$4 \times 10^{15}$$ | $$0.4$$ |
 
-The Dot2 column is the plain column shifted down by sixteen orders of magnitude, with a floor near `eps = 1.1e-16`.
-Up to `cond = 1e12`, every one of the Dot2 results in the sample was within `eps` relative error of the exact value.
+The Dot2 column is the plain column shifted down by sixteen orders of magnitude, with a floor near $$\mathrm{eps} = 1.1 \times 10^{-16}$$.
+Up to $$\mathrm{cond} = 10^{12}$$, every one of the Dot2 results in the sample was within $$\mathrm{eps}$$ relative error of the exact value.
 
 ## What it costs
 
@@ -243,15 +271,15 @@ Compared with a double-double accumulator, the low-order part is summed with pla
 ## Where I needed it
 
 In moyo, the [Niggli reduction](https://github.com/spglib/moyo/issues/532) recomputes the cell after every step as `basis * trans_mat`, where `trans_mat` is an exact integer matrix.
-For a heavily sheared basis, both factors have entries of a few thousand while the reduced cell has entries of order 1 to 30, so every entry of the product is a dot product of length 3 whose terms, of order 1e7, cancel almost completely.
-The plain product left errors of about 1e-9 that differed from one `trans_mat` to the next, and the reduction, which compares cells with a tolerance of 1e-8, ended up cycling.
+For a heavily sheared basis, both factors have entries of a few thousand while the reduced cell has entries of order 1 to 30, so every entry of the product is a dot product of length 3 whose terms, of order $$10^{7}$$, cancel almost completely.
+The plain product left errors of about $$10^{-9}$$ that differed from one `trans_mat` to the next, and the reduction, which compares cells with a tolerance of $$10^{-8}$$, ended up cycling.
 
 For the transformation that takes the basis of the issue to its reduced cell, I measured:
 
 | | bound | maximum error of an entry |
 | --- | --- | --- |
-| plain product | 4.3e-9 | 2.5e-10 |
-| Dot2 | 1.4e-24 plus the final rounding | 0 |
+| plain product | $$4.3 \times 10^{-9}$$ | $$2.5 \times 10^{-10}$$ |
+| Dot2 | $$1.4 \times 10^{-24}$$ plus the final rounding | 0 |
 
 Every entry computed by Dot2 equals the exact product rounded to a double.
-Its absolute bound of 1.4e-24 is far below anything the reduction compares, so for this use it behaves as an exact product.
+Its absolute bound of $$1.4 \times 10^{-24}$$ is far below anything the reduction compares, so for this use it behaves as an exact product.
