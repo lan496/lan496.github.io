@@ -128,14 +128,17 @@ When the sum is rounded up instead of down, $$y$$ is that leftover minus one uni
 Near $$10^{16}$$, consecutive doubles are 2 apart.
 For $$a = 10^{16}$$ and $$b = 3.25$$, the addition returns $$10^{16} + 4$$: it was asked to add 3.25 and added 4, so the error is $$-0.75$$.
 
-| operation | value | what it means |
-| --- | --- | --- |
-| `x = a + b` | $$10^{16} + 4$$ | the rounded sum |
-| `z = x - a` | $$4$$ | what was actually added to `a` |
-| `x - z` | $$10^{16}$$ | what remains of `x` without that |
-| `a - (x - z)` | $$0$$ | `a` lost nothing |
-| `b - z` | $$-0.75$$ | `b` was 3.25, and 4 was added in its place |
-| `y`, their sum | $$-0.75$$ | the rounding error |
+| operation | value | what it means | can it round? |
+| --- | --- | --- | --- |
+| `x = a + b` | $$10^{16} + 4$$ | the rounded sum | yes: this is the error being measured |
+| `z = x - a` | $$4$$ | what was actually added to `a` | only if `a` is the smaller operand |
+| `x - z` | $$10^{16}$$ | what remains of `x` without that | never |
+| `a - (x - z)` | $$0$$ | `a` lost nothing | never |
+| `b - z` | $$-0.75$$ | `b` was 3.25, and 4 was added in its place | never |
+| `y`, their sum | $$-0.75$$ | the rounding error | never |
+
+Rounding enters in the first two operations only.
+The last column is what I measured on a million random pairs of doubles: the addition rounded in 64% of them, `z = x - a` rounded in 31%, always with $$\lvert a \rvert < \lvert b \rvert$$, and the other four operations never rounded.
 
 The operations split `x` into two shares, `z` credited to `b` and `x - z` credited to `a`, and compare each operand with its share:
 
@@ -146,49 +149,10 @@ $$
 
 In real numbers $$\eqref{eq:shares}$$ holds for every $$z$$, because $$z$$ cancels.
 The choice `z = x - a` matters only because it makes each share nearly equal to its operand, so that the subtractions in $$\eqref{eq:shares}$$ do not round.
-The subtraction for `z` itself may round, which is harmless: with the operands swapped, `z` rounds to $$10^{16}$$ and `y` is still $$-0.75$$.
+So a rounded `z` is harmless: with the operands swapped, `z` rounds to $$10^{16}$$ and `y` is still $$-0.75$$.
 That the result is exact for all inputs is the theorem behind 2Sum; I do not prove it here.
 
-## Dekker's version and Knuth's version
-
-There are two algorithms for the error of a sum, and the paper lists both: TwoSum, credited to Knuth, is the six-operation one above, and FastTwoSum, credited to Dekker, takes three.
-Wikipedia calls them 2Sum and Fast2Sum.
-
-```rust
-/// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly, provided `|a| >= |b|`.
-fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
-    let x = a + b;
-    let z = x - a;
-    let y = b - z;
-    (x, y)
-}
-```
-
-The two start the same way: `z = x - a` is the part of `b` that arrived in `x`, and `b - z` is the part that did not.
-Dekker's version stops there.
-That is correct when `a` is the larger operand, because then `x - a` is computed without rounding.
-
-When `a` is the smaller operand, `x - a` can round, and the result is wrong.
-For $$a = 10^{-16}$$ and $$b = 1$$, the sum is `x = 1.0`, but `x - a` rounds to `0.9999999999999999`, and Dekker's version returns an error of $$1.11 \times 10^{-16}$$ where the true error is $$10^{-16}$$.
-On 200,000 random pairs with no ordering, it was inexact for 46% of them.
-
-Knuth's version adds the mirror-image term `a - (x - z)`: the part of `a` that did not arrive in `x`.
-When $$\lvert a \rvert \ge \lvert b \rvert$$, `x - z` returns `a` exactly, this term is zero, and the two algorithms return the same result.
-So Knuth's version is Dekker's plus three operations that repair the case Dekker's excludes.
-
-| | Dekker (FastTwoSum) | Knuth (TwoSum) |
-| --- | --- | --- |
-| floating-point operations | 3 | 6 |
-| precondition | $$a$$ is the larger operand in magnitude | none |
-| for unordered input | compare and swap first | nothing to do |
-
-The choice is between a branch and three additions.
-In Dot2 the operands are the running sum `p` and the next product `h`, and either can be the larger one, so Dekker's version would need a comparison in every iteration.
-A branch that the processor cannot predict costs more than three additions and prevents the loop from being vectorized, which is why the paper uses Knuth's version, and so does moyo.
-Dekker's version is the right one where the ordering comes for free, for example when renormalizing a double-double number whose high part dominates by construction.
-
-On the history, the Wikipedia article says that both algorithms were first published by Ole Møller in 1965.
-The three-operation form is implicit in Kahan's [compensated summation](https://en.wikipedia.org/wiki/Kahan_summation_algorithm) of the same year, Dekker factored it out in 1971 for double-double arithmetic, and the names 2Sum and Fast2Sum seem to go back to Shewchuk in 1997.
+When the larger operand is known in advance, three operations are enough; that variant, FastTwoSum, is in the [appendix](#appendix-fasttwosum-dekkers-three-operation-version).
 
 ## TwoProduct: the same for a product
 
@@ -450,3 +414,44 @@ A few samples have a condition number above $$10^{20}$$ and fall outside the fra
 The random seed is fixed, so the figure is reproducible.
 
 The script is [`_scripts/dot2_plain_error.py`](https://github.com/lan496/lan496.github.io/blob/main/_scripts/dot2_plain_error.py) in the repository of this site.
+
+## Appendix: FastTwoSum, Dekker's three-operation version
+
+There are two algorithms for the error of a sum, and the paper lists both: TwoSum, credited to Knuth, is the six-operation one of the main text, and FastTwoSum, credited to Dekker, takes three.
+Wikipedia calls them 2Sum and Fast2Sum.
+
+```rust
+/// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly, provided `|a| >= |b|`.
+fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
+    let x = a + b;
+    let z = x - a;
+    let y = b - z;
+    (x, y)
+}
+```
+
+The two start the same way: `z = x - a` is the part of `b` that arrived in `x`, and `b - z` is the part that did not.
+Dekker's version stops there.
+That is correct when `a` is the larger operand, because then `x - a` is computed without rounding.
+
+When `a` is the smaller operand, `x - a` can round, and the result is wrong.
+For $$a = 10^{-16}$$ and $$b = 1$$, the sum is `x = 1.0`, but `x - a` rounds to `0.9999999999999999`, and Dekker's version returns an error of $$1.11 \times 10^{-16}$$ where the true error is $$10^{-16}$$.
+On 200,000 random pairs with no ordering, it was inexact for 46% of them.
+
+Knuth's version adds the mirror-image term `a - (x - z)`: the part of `a` that did not arrive in `x`.
+When $$\lvert a \rvert \ge \lvert b \rvert$$, `x - z` returns `a` exactly, this term is zero, and the two algorithms return the same result.
+So Knuth's version is Dekker's plus three operations that repair the case Dekker's excludes.
+
+| | Dekker (FastTwoSum) | Knuth (TwoSum) |
+| --- | --- | --- |
+| floating-point operations | 3 | 6 |
+| precondition | $$a$$ is the larger operand in magnitude | none |
+| for unordered input | compare and swap first | nothing to do |
+
+The choice is between a branch and three additions.
+In Dot2 the operands are the running sum `p` and the next product `h`, and either can be the larger one, so Dekker's version would need a comparison in every iteration.
+A branch that the processor cannot predict costs more than three additions and prevents the loop from being vectorized, which is why the paper uses Knuth's version, and so does moyo.
+Dekker's version is the right one where the ordering comes for free, for example when renormalizing a double-double number whose high part dominates by construction.
+
+On the history, the Wikipedia article says that both algorithms were first published by Ole Møller in 1965.
+The three-operation form is implicit in Kahan's [compensated summation](https://en.wikipedia.org/wiki/Kahan_summation_algorithm) of the same year, Dekker factored it out in 1971 for double-double arithmetic, and the names 2Sum and Fast2Sum seem to go back to Shewchuk in 1997.
