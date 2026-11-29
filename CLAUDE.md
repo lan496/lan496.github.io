@@ -31,8 +31,14 @@ outside the repo and to the network, so both need the sandbox disabled.
   blog index; `_config.yml` sets page defaults (single layout, sticky TOC).
 - `_data/navigation.yml` -- masthead links. A new page needs an entry here.
 - `_config.yml` -- theme is set via `theme:`, not `remote_theme:`.
-- `_includes/head/custom.html` -- only pulls in academicons.
-- `assets/css/main.scss` -- 15 lines on top of the theme; not a fork.
+- `_includes/head/custom.html` -- pulls in academicons, and MathJax 4 on pages
+  with `use_math: true`.
+- `assets/css/main.scss` -- a few rules on top of the theme; not a fork. The
+  `.article` block is the post layout: no author sidebar, one wide column, a
+  narrow table of contents. `_config.yml` gives every post that class.
+- `_posts/` -- blog posts, linked from `_pages/notes.md` (there is no index).
+- `_scripts/` -- scripts that generate figures for posts, run with
+  `uv run _scripts/<name>.py`. Jekyll skips underscore directories.
 - `notes/` and `assets/poster/` -- PDFs, committed directly.
 - `notes/opthermo/` -- a Lean 4 + leanblueprint project (sources) with its
   prebuilt site in `notes/opthermo/site/`. Jekyll copies both as static files.
@@ -45,9 +51,11 @@ outside the repo and to the network, so both need the sandbox disabled.
 skips them silently. `primitive_cell_search.md` and `unique_shifts.md` have no
 prefix and have never been published.
 
-**There is no MathJax.** `use_math: true` in front matter does nothing; the old
-wiring was removed as dead code. Adding math means wiring MathJax 3 into
-`_includes/head/custom.html` first.
+**MathJax 4 loads only with `use_math: true`** in front matter
+(`_includes/head/custom.html`). Write math in kramdown syntax, `$$...$$` for both
+inline and display; kramdown emits `\(...\)` and `\[...\]`, which MathJax reads
+without configuration. Single `$...$` is not math. Avoid a literal `|` in math
+(use `\lvert`, `\rvert`), because kramdown may read the line as a table.
 
 **Root-level files leak into `_site/` unless excluded.** `mise.toml` and
 `Gemfile.lock` are in the `exclude:` list in `_config.yml`. Add new root files
