@@ -157,6 +157,14 @@ When the larger operand is known in advance, three operations are enough; that v
 ## TwoProduct: the same for a product
 
 A product has the same property: if $$x = \mathrm{fl}(a b)$$, then $$a b - x$$ is a double, provided nothing underflows.
+The figure shows why, again for toy doubles with 6 significant bits.
+
+![Bit layout of a floating-point multiplication with 6-bit toy doubles. a = 45 and b = 43 each occupy six bits. The exact product 1935 needs eleven bits. x = 1920 keeps the leading six, and the error y = 15 is the five remaining bits.](/assets/images/dot2/two_product_bits.png)
+
+The exact product of two 6-bit numbers needs up to 12 bits.
+The multiplication keeps the leading 6 as $$x$$, and the error $$y$$ is the rest: at most 6 bits, so it fits in a double.
+As for the sum, rounding up instead of down changes $$y$$ by one unit of the last bit of $$x$$, and it still fits.
+
 With a fused multiply-add the error takes one operation.
 `a.mul_add(b, -x)` computes $$a b - x$$ with a single rounding at the end, and since the exact value is representable, that rounding changes nothing:
 
