@@ -85,7 +85,7 @@ The condition number $$\eqref{eq:cond}$$ is $$5.8 \times 10^{16}$$.
 The bound is a worst case, but it is not pessimistic.
 The figure shows the measured relative error of the plain loop for 2000 random dot products of length 10, generated with a prescribed amount of cancellation and compared against rational arithmetic.
 The dashed line is the right-hand side of $$\eqref{eq:plain-relative}$$.
-The [second appendix](#appendix-how-the-figure-is-generated) describes how the dot products are generated.
+The [second appendix](#appendix-how-the-figures-are-generated) describes how the dot products are generated.
 
 ![Relative error of the plain dot product against the condition number, on logarithmic axes. The points follow a straight line of slope one, about a factor of ten below the bound, and cross relative error one near a condition number of 1e16.](/assets/images/dot2/plain_error.png)
 
@@ -258,22 +258,13 @@ The same paper gives DotK for K-fold precision when that is not enough.
 
 ### Measuring it
 
-I generated dot products of length 10 with prescribed cancellation and compared both algorithms against rational arithmetic in Python.
-The table shows the median relative error; each sample is assigned to the nearest label on a logarithmic scale.
+The figure repeats the [measurement of the plain dot product](#the-bound-against-measurements) with Dot2 next to it, on condition numbers up to $$10^{32}$$.
+The [second appendix](#appendix-how-the-figures-are-generated) describes how the dot products are generated.
 
-| $$\mathrm{cond}$$ | plain | Dot2 |
-| --- | --- | --- |
-| $$10^{4}$$ | $$4.3 \times 10^{-13}$$ | $$3.6 \times 10^{-17}$$ |
-| $$10^{8}$$ | $$4.0 \times 10^{-9}$$ | $$3.6 \times 10^{-17}$$ |
-| $$10^{12}$$ | $$4.4 \times 10^{-5}$$ | $$3.8 \times 10^{-17}$$ |
-| $$10^{16}$$ | $$0.5$$ | $$7.6 \times 10^{-17}$$ |
-| $$10^{20}$$ | $$5 \times 10^{3}$$ | $$4.2 \times 10^{-13}$$ |
-| $$10^{24}$$ | $$4 \times 10^{7}$$ | $$3.6 \times 10^{-9}$$ |
-| $$10^{28}$$ | $$4 \times 10^{11}$$ | $$3.9 \times 10^{-5}$$ |
-| $$10^{32}$$ | $$4 \times 10^{15}$$ | $$0.4$$ |
+![Relative error of the plain dot product and of Dot2 against the condition number, on logarithmic axes. The plain errors follow a straight line of slope one and cross relative error one near a condition number of 1e16. The Dot2 errors stay flat near 1e-16 up to a condition number of 1e16, then follow a parallel line sixteen orders of magnitude below the plain errors, reaching relative error one near 1e32. Each set of points lies below its bound.](/assets/images/dot2/dot2_error.png)
 
-The Dot2 column is the plain column shifted down by sixteen orders of magnitude, with a floor near $$\mathrm{eps} = 1.1 \times 10^{-16}$$.
-Up to $$\mathrm{cond} = 10^{12}$$, every one of the Dot2 results in the sample was within $$\mathrm{eps}$$ relative error of the exact value.
+The Dot2 points are the plain points shifted down by sixteen orders of magnitude, with a floor near $$\mathrm{eps} = 1.1 \times 10^{-16}$$.
+Below $$\mathrm{cond} = 10^{16}$$, every Dot2 result in the sample is within $$\mathrm{eps}$$ relative error of the exact value.
 
 ### What it costs
 
@@ -367,9 +358,9 @@ The last step is where cancellation enters.
 The perturbations $$\theta_k$$ have unrelated signs, so the errors $$x_k y_k \theta_k$$ do not cancel even when the terms $$x_k y_k$$ do.
 That is why the right-hand side has $$\lvert x \rvert^\top \lvert y \rvert$$ and not $$\lvert x^\top y \rvert$$.
 
-## Appendix: how the figure is generated
+## Appendix: how the figures are generated
 
-The figure needs dot products whose condition number is spread evenly, on a logarithmic scale, from 1 to $$10^{20}$$.
+The [first figure](#the-bound-against-measurements) needs dot products whose condition number is spread evenly, on a logarithmic scale, from 1 to $$10^{20}$$.
 Random vectors do not provide them: their terms rarely cancel, so their condition numbers stay small.
 The cancellation has to be built in.
 The construction below follows the idea of the generator GenDot in the paper.
@@ -397,9 +388,13 @@ From these, each point in the figure is:
 
 A sample whose exact dot product or whose error is zero cannot be drawn on logarithmic axes and would be skipped; none of the 2000 was.
 A few samples have a condition number above $$10^{20}$$ and fall outside the frame.
-The random seed is fixed, so the figure is reproducible.
 
-The script is [`_scripts/dot2_plain_error.py`](https://github.com/lan496/lan496.github.io/blob/main/_scripts/dot2_plain_error.py) in the repository of this site.
+The [figure with Dot2](#measuring-it) uses the same construction with $$b$$ drawn from $$[2, 106]$$ and another 2000 samples, and plots the relative error of both algorithms for each sample.
+The error $$y$$ of TwoProduct is computed in rational arithmetic and converted to a float, which is exact because $$y$$ is a double.
+
+The random seeds are fixed, so the figures are reproducible.
+
+The script is [`_scripts/dot2_error_vs_cond.py`](https://github.com/lan496/lan496.github.io/blob/main/_scripts/dot2_error_vs_cond.py) in the repository of this site.
 
 ## Appendix: FastTwoSum, Dekker's three-operation version
 
