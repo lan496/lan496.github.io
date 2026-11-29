@@ -94,8 +94,8 @@ Every factor of ten in $$\mathrm{cond}$$ costs one decimal digit, and at $$\math
 
 ## 2Sum: the rounding error of a sum is a double
 
-Let $$s = \mathrm{fl}(a + b)$$ be the floating-point sum of two doubles.
-The rounding error $$t = a + b - s$$ is itself a double, and it can be computed with five more floating-point operations:
+Let $$x = \mathrm{fl}(a + b)$$ be the floating-point sum of two doubles.
+The rounding error $$y = a + b - x$$ is itself a double, and it can be computed with five more floating-point operations:
 
 ```rust
 /// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly.
@@ -111,10 +111,7 @@ This is 2Sum.
 The pair $$(x, y)$$ represents $$a + b$$ with no error at all, which is why the operation is called an error-free transformation.
 For example, `two_sum(0.1, 0.2)` returns `(0.30000000000000004, -2.7755575615628914e-17)`: the familiar wrong digit and, next to it, exactly how wrong it is.
 
-Why is the error representable?
-It is a multiple of the last bit of the smaller operand, since $$a$$, $$b$$, and $$s$$ all are.
-And it is no larger in magnitude than the smaller operand, because rounding to nearest never does worse than returning the larger operand unchanged.
-A multiple of the last bit of $$b$$ that is no larger than $$b$$ fits in the significand of a double.
+The rest of this section explains the five operations first, and then why the error is a double at all.
 
 ### A worked example
 
@@ -178,6 +175,44 @@ That these four are exact for all inputs is the theorem behind 2Sum; I have not 
 The Wikipedia article writes the same computation with the roles of `a` and `b` swapped (it subtracts `b` first); both orders work, since the idea is symmetric.
 
 The guarantee holds under round-to-nearest, which is the IEEE 754 default, as long as the sum does not overflow.
+
+### Why the error is a double
+
+The claim that $$y = a + b - x$$ is always a double follows from two facts.
+Recall that a double is an integer of at most 53 bits times a power of two,
+
+$$
+v = M \cdot 2^{e}, \qquad \lvert M \rvert < 2^{53},
+\label{eq:double}
+$$
+
+and call $$2^e$$ the unit of $$v$$: the spacing of the grid that $$v$$ sits on.
+Let $$b$$ be the smaller operand in magnitude, with unit $$u$$, so that $$b = M_b\, u$$.
+
+**The error is a whole number of units of $$b$$.**
+The larger operand $$a$$ sits on the same grid or a coarser one, so it is a whole multiple of $$u$$.
+So is the rounded sum $$x$$.
+(If the operands nearly cancel, $$x$$ can be smaller than $$b$$, but then the sum is exact and there is nothing to show.)
+A sum of whole multiples of $$u$$ is a whole multiple of $$u$$, so
+
+$$
+y = a + b - x = K u \quad \text{for some integer } K.
+\label{eq:error-grid}
+$$
+
+**The error is no larger than $$b$$.**
+The addition returns the double nearest to $$a + b$$.
+But $$a$$ is a double too, and its distance from $$a + b$$ is exactly $$\lvert b \rvert$$.
+The nearest double cannot be farther away than that one, so $$\lvert y \rvert \le \lvert b \rvert$$.
+
+Put together, $$\lvert K \rvert u \le \lvert M_b \rvert u$$, so $$\lvert K \rvert \le \lvert M_b \rvert < 2^{53}$$.
+The integer $$K$$ fits in 53 bits, and $$y = K u$$ has the form $$\eqref{eq:double}$$: it is a double.
+
+In the worked example, count in quarters.
+$$b = 3.25$$ is 13 quarters.
+$$a = 10^{16}$$ and $$x = 10^{16} + 4$$ are integers, so they are whole numbers of quarters as well.
+The error $$-0.75$$ is $$-3$$ quarters, and 3 is no more than 13.
+Whatever precision was enough to write down $$b$$ is enough to write down the error.
 
 ## Dekker's version and Knuth's version
 
