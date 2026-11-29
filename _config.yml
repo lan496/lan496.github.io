@@ -275,7 +275,8 @@ defaults:
       type: posts
     values:
       layout: single
-      author_profile: true
+      author_profile: false
+      classes: article # one wide column, see assets/css/main.scss
       toc: true
       toc_label: Contents
       toc_sticky: true

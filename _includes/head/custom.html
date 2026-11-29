@@ -1,1 +1,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+{% if page.use_math %}
+<script>
+  // Number every display equation; refer to one with \label and \eqref.
+  window.MathJax = { tex: { tags: "all" } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>
+{% endif %}
