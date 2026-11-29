@@ -54,7 +54,8 @@ prefix and have never been published.
 **MathJax 4 loads only with `use_math: true`** in front matter
 (`_includes/head/custom.html`). Write math in kramdown syntax, `$$...$$` for both
 inline and display; kramdown emits `\(...\)` and `\[...\]`, which MathJax reads
-without configuration. Single `$...$` is not math. Avoid a literal `|` in math
+without configuration. Single `$...$` is not math. Every display equation is
+numbered (`tags: "all"`); refer to one with `\label{eq:x}` and `$$\eqref{eq:x}$$`. Avoid a literal `|` in math
 (use `\lvert`, `\rvert`), because kramdown may read the line as a table.
 
 **Root-level files leak into `_site/` unless excluded.** `mise.toml` and

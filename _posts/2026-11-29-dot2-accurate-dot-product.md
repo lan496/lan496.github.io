@@ -43,6 +43,7 @@ $$
 \lvert \mathrm{res} - x^\top y \rvert \le \gamma_n \lvert x \rvert^\top \lvert y \rvert,
 \qquad \gamma_n = \frac{n\,\mathrm{eps}}{1 - n\,\mathrm{eps}},
 \qquad \mathrm{eps} = 2^{-53}.
+\label{eq:plain-bound}
 $$
 
 The two factors on the right are:
@@ -50,35 +51,106 @@ The two factors on the right are:
 - $$\gamma_n$$, which is about $$n \times 1.1 \times 10^{-16}$$. It depends only on the length.
 - $$\lvert x \rvert^\top \lvert y \rvert = \sum_k \lvert x_k y_k \rvert$$, the sum of the magnitudes of the terms. Nothing cancels in it.
 
-So the bound says that the error is a tiny fraction of the sum of the magnitudes of the terms.
+So $$\eqref{eq:plain-bound}$$ says that the error is a tiny fraction of the sum of the magnitudes of the terms.
 It does not say that the error is a tiny fraction of the result.
 When the terms cancel, the result is much smaller than that sum, and an error that is tiny next to the terms can be large next to the result.
 
-The ratio of the two sizes is the condition number of the dot product,
+The condition number of the dot product is defined as the ratio of the two sizes, times two:
 
 $$
-\mathrm{cond} = \frac{2 \lvert x \rvert^\top \lvert y \rvert}{\lvert x^\top y \rvert},
+\mathrm{cond} := \frac{2 \lvert x \rvert^\top \lvert y \rvert}{\lvert x^\top y \rvert}.
+\label{eq:cond}
 $$
 
-and dividing the bound by $$\lvert x^\top y \rvert$$ turns it into a bound on the relative error:
+With this definition, dividing $$\eqref{eq:plain-bound}$$ by $$\lvert x^\top y \rvert$$ turns it into a bound on the relative error:
 
 $$
 \frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \frac{\gamma_n}{2}\,\mathrm{cond}.
+\label{eq:plain-relative}
 $$
 
 If all terms have the same sign, nothing cancels, $$\mathrm{cond} = 2$$, and the plain loop is accurate to about $$\gamma_n$$.
+The factor 2 in the definition $$\eqref{eq:cond}$$ is a convention: it makes $$\mathrm{cond}$$ the factor by which a relative perturbation of all the entries of $$x$$ and $$y$$ can be amplified in the result.
+
+### Where the bound comes from
+
+The derivation of $$\eqref{eq:plain-bound}$$ needs one property of floating-point arithmetic.
+Each operation returns the exact result with a relative error of at most $$\mathrm{eps}$$:
+
+$$
+\mathrm{fl}(a + b) = (a + b)(1 + \delta), \qquad \mathrm{fl}(a b) = a b\,(1 + \delta), \qquad \lvert \delta \rvert \le \mathrm{eps}.
+\label{eq:model}
+$$
+
+This is what rounding to nearest means, as long as nothing overflows or underflows.
+
+Now follow the plain loop.
+Let $$s_k$$ be the running sum after $$k$$ terms, $$\delta_k$$ the relative error of the $$k$$-th product, and $$\varepsilon_k$$ that of the $$k$$-th addition.
+By $$\eqref{eq:model}$$,
+
+$$
+\begin{aligned}
+s_1 &= x_1 y_1 (1 + \delta_1), \\
+s_k &= \bigl( s_{k-1} + x_k y_k (1 + \delta_k) \bigr)(1 + \varepsilon_k) \quad (k = 2, \dots, n).
+\end{aligned}
+\label{eq:recurrence}
+$$
+
+Unrolling the recurrence for $$n = 3$$ shows the pattern:
+
+$$
+\begin{aligned}
+\mathrm{res} = s_3
+&= x_1 y_1 (1 + \delta_1)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
+&+ x_2 y_2 (1 + \delta_2)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
+&+ x_3 y_3 (1 + \delta_3)(1 + \varepsilon_3).
+\end{aligned}
+\label{eq:unrolled}
+$$
+
+Each term $$x_k y_k$$ appears exactly once, multiplied by one factor for its own product and one factor for every addition it passes through afterwards.
+For general $$n$$ no term collects more than $$n$$ such factors.
+
+A product of $$n$$ factors, each within $$\mathrm{eps}$$ of 1, is within about $$n\,\mathrm{eps}$$ of 1.
+The precise version, with the higher-order terms included, is
+
+$$
+\prod_{i=1}^{n} (1 + \delta_i) = 1 + \theta, \qquad \lvert \theta \rvert \le \frac{n\,\mathrm{eps}}{1 - n\,\mathrm{eps}} = \gamma_n,
+\label{eq:gamma}
+$$
+
+which is where $$\gamma_n$$ comes from.
+So the computed result is the exact dot product of slightly perturbed terms,
+
+$$
+\mathrm{res} = \sum_{k=1}^{n} x_k y_k (1 + \theta_k), \qquad \lvert \theta_k \rvert \le \gamma_n.
+\label{eq:perturbed}
+$$
+
+Subtracting $$x^\top y = \sum_k x_k y_k$$ and taking absolute values gives
+
+$$
+\lvert \mathrm{res} - x^\top y \rvert = \Bigl\lvert \sum_{k=1}^{n} x_k y_k\, \theta_k \Bigr\rvert \le \gamma_n \sum_{k=1}^{n} \lvert x_k y_k \rvert,
+$$
+
+which is $$\eqref{eq:plain-bound}$$.
+
+The last step is where cancellation enters.
+The perturbations $$\theta_k$$ have unrelated signs, so the errors $$x_k y_k \theta_k$$ do not cancel even when the terms $$x_k y_k$$ do.
+That is why the right-hand side has $$\lvert x \rvert^\top \lvert y \rvert$$ and not $$\lvert x^\top y \rvert$$.
 
 ### The bound applied to the example
 
 In the example, $$n = 3$$, so $$\gamma_3 \approx 3.3 \times 10^{-16}$$, and $$\lvert x \rvert^\top \lvert y \rvert \approx 3.6 \times 10^{16}$$.
-The bound allows an absolute error of up to about 12, for a result that is 1.25.
+The bound $$\eqref{eq:plain-bound}$$ allows an absolute error of up to about 12, for a result that is 1.25.
 It guarantees no digit at all, and the loop indeed returned 0, an error of 1.25.
-The condition number is $$5.8 \times 10^{16}$$.
+The condition number $$\eqref{eq:cond}$$ is $$5.8 \times 10^{16}$$.
 
 ### The bound against measurements
 
 The bound is a worst case, but it is not pessimistic.
 The figure shows the measured relative error of the plain loop for 2000 random dot products of length 10, generated with a prescribed amount of cancellation and compared against rational arithmetic.
+The dashed line is the right-hand side of $$\eqref{eq:plain-relative}$$.
 
 ![Relative error of the plain dot product against the condition number, on logarithmic axes. The points follow a straight line of slope one, about a factor of ten below the bound, and cross relative error one near a condition number of 1e16.](/assets/images/dot2/plain_error.png)
 
@@ -209,15 +281,17 @@ $$
 x_k y_k &= h_k + r_k && (k = 1, \dots, n), \\
 p_{k-1} + h_k &= p_k + q_k && (k = 2, \dots, n).
 \end{aligned}
+\label{eq:eft}
 $$
 
-Summing the first line over $$k$$ and telescoping the second gives
+Summing the first line of $$\eqref{eq:eft}$$ over $$k$$ and telescoping the second gives
 
 $$
 x^\top y = p_n + \Bigl( r_1 + \sum_{k=2}^{n} (q_k + r_k) \Bigr).
+\label{eq:identity}
 $$
 
-This is an equality between real numbers, with no approximation in it.
+Equation $$\eqref{eq:identity}$$ is an equality between real numbers, with no approximation in it.
 The exact dot product is the plain result $$p_n$$ plus a sum of $$2n - 1$$ doubles, and the algorithm holds every one of them in its hands.
 The sum in parentheses is precisely the error of the plain dot product.
 
@@ -236,7 +310,7 @@ The plain result is $$p_3 = 0$$, its error is 1.25, and `p + s` returns the exac
 
 ## What still rounds
 
-If the identity is exact, where does Dot2 lose anything?
+If $$\eqref{eq:identity}$$ is exact, where does Dot2 lose anything?
 Only in two places: the additions that accumulate `s`, and the final `p + s`.
 
 The terms of `s` are rounding errors, so each is smaller than the quantity it came from by a factor of $$\mathrm{eps}$$:
@@ -253,17 +327,19 @@ That sketch is mine; the paper proves the precise statement (Proposition 5.5, if
 
 $$
 \lvert \mathrm{res} - x^\top y \rvert \le \mathrm{eps}\, \lvert x^\top y \rvert + \gamma_n^2\, \lvert x \rvert^\top \lvert y \rvert.
+\label{eq:dot2-bound}
 $$
 
 The first term is the unavoidable rounding of the result to a double.
-The second is the plain bound with one more factor of $$\gamma_n$$, which is what a computation with 106 bits would give.
-Dividing by $$\lvert x^\top y \rvert$$, the relative error is at most
+The second is the plain bound $$\eqref{eq:plain-bound}$$ with one more factor of $$\gamma_n$$, which is what a computation with 106 bits would give.
+Dividing $$\eqref{eq:dot2-bound}$$ by $$\lvert x^\top y \rvert$$ gives the relative error:
 
 $$
-\mathrm{eps} + \frac{\gamma_n^2}{2}\,\mathrm{cond}.
+\frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \mathrm{eps} + \frac{\gamma_n^2}{2}\,\mathrm{cond}.
+\label{eq:dot2-relative}
 $$
 
-This also says where Dot2 stops helping.
+The bound $$\eqref{eq:dot2-relative}$$ also says where Dot2 stops helping.
 As long as $$\mathrm{cond}$$ is well below $$1 / \mathrm{eps} \approx 10^{16}$$, the second term is negligible and the result is accurate to the last bit or so.
 Beyond that the error grows like $$\mathrm{eps}^2\, \mathrm{cond}$$, and near $$\mathrm{cond} = 1 / \mathrm{eps}^2 \approx 10^{32}$$ no digit is left.
 Dot2 buys one extra factor of $$\mathrm{eps}$$, not exactness.
