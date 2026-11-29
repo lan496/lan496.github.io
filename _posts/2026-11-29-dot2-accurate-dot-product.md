@@ -15,40 +15,69 @@ Throughout, a formula such as $$a + b$$ means the exact real number, $$\mathrm{f
 
 ## The problem: cancellation
 
-Take $$n = 2^{27}$$ and compute $$(n + 1)^2 + 0.5^2 - n (n + 2)$$ as a dot product $$x^\top y$$ with
+### One example
+
+Take $$m = 2^{27}$$ and compute $$(m + 1)^2 + 0.5^2 - m (m + 2)$$ as a dot product $$x^\top y$$ of length 3 with
 
 $$
-x = (n + 1,\ 0.5,\ -n), \qquad y = (n + 1,\ 0.5,\ n + 2).
+x = (m + 1,\ 0.5,\ -m), \qquad y = (m + 1,\ 0.5,\ m + 2).
 $$
 
-Since $$(n + 1)^2 - n (n + 2) = 1$$, the exact answer is 1.25.
+Since $$(m + 1)^2 - m (m + 2) = 1$$, the exact answer is 1.25.
 In double precision the plain loop returns 0.
 
 Two things go wrong.
-$$(n + 1)^2 = 2^{54} + 2^{28} + 1$$ needs 55 bits, so the product is rounded and the final 1 is lost.
+$$(m + 1)^2 = 2^{54} + 2^{28} + 1$$ needs 55 bits, so the product is rounded and the final 1 is lost.
 Then 0.25 is added to a number of size $$2^{54}$$, where the spacing between doubles is 4, and it is lost as well.
 The last term cancels everything that is left.
 
-The standard error bound says the same thing in general.
-With $$\mathrm{eps} = 2^{-53}$$ and $$\gamma_n = n\,\mathrm{eps} / (1 - n\,\mathrm{eps})$$, the plain dot product of length $$n$$ returns a result $$\mathrm{res}$$ with
+### The general bound
+
+The example is one instance of a general fact.
+The following bound is a theorem about the plain loop: it holds for every pair of vectors of doubles, whatever their values, as long as nothing overflows or underflows.
+
+Let $$x$$ and $$y$$ have length $$n$$, let $$x^\top y$$ be the exact dot product, and let $$\mathrm{res}$$ be what the plain loop returns.
+Then
 
 $$
 \lvert \mathrm{res} - x^\top y \rvert \le \gamma_n \lvert x \rvert^\top \lvert y \rvert,
+\qquad \gamma_n = \frac{n\,\mathrm{eps}}{1 - n\,\mathrm{eps}},
+\qquad \mathrm{eps} = 2^{-53}.
 $$
 
-where $$\lvert x \rvert^\top \lvert y \rvert$$ is the dot product of the absolute values.
-The error is small relative to the terms, not relative to the result.
-Dividing by $$\lvert x^\top y \rvert$$ gives the relative error
+The two factors on the right are:
+
+- $$\gamma_n$$, which is about $$n \times 1.1 \times 10^{-16}$$. It depends only on the length.
+- $$\lvert x \rvert^\top \lvert y \rvert = \sum_k \lvert x_k y_k \rvert$$, the sum of the magnitudes of the terms. Nothing cancels in it.
+
+So the bound says that the error is a tiny fraction of the sum of the magnitudes of the terms.
+It does not say that the error is a tiny fraction of the result.
+When the terms cancel, the result is much smaller than that sum, and an error that is tiny next to the terms can be large next to the result.
+
+The ratio of the two sizes is the condition number of the dot product,
 
 $$
-\frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \frac{\gamma_n}{2}\,\mathrm{cond}, \qquad
 \mathrm{cond} = \frac{2 \lvert x \rvert^\top \lvert y \rvert}{\lvert x^\top y \rvert},
 $$
 
-where $$\mathrm{cond}$$ is the condition number of the dot product.
-In the example $$\lvert x \rvert^\top \lvert y \rvert$$ is about $$3.6 \times 10^{16}$$ and the result is 1.25, so nothing is left.
+and dividing the bound by $$\lvert x^\top y \rvert$$ turns it into a bound on the relative error:
 
-The bound is not pessimistic.
+$$
+\frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \frac{\gamma_n}{2}\,\mathrm{cond}.
+$$
+
+If all terms have the same sign, nothing cancels, $$\mathrm{cond} = 2$$, and the plain loop is accurate to about $$\gamma_n$$.
+
+### The bound applied to the example
+
+In the example, $$n = 3$$, so $$\gamma_3 \approx 3.3 \times 10^{-16}$$, and $$\lvert x \rvert^\top \lvert y \rvert \approx 3.6 \times 10^{16}$$.
+The bound allows an absolute error of up to about 12, for a result that is 1.25.
+It guarantees no digit at all, and the loop indeed returned 0, an error of 1.25.
+The condition number is $$5.8 \times 10^{16}$$.
+
+### The bound against measurements
+
+The bound is a worst case, but it is not pessimistic.
 The figure shows the measured relative error of the plain loop for 2000 random dot products of length 10, generated with a prescribed amount of cancellation and compared against rational arithmetic.
 
 ![Relative error of the plain dot product against the condition number, on logarithmic axes. The points follow a straight line of slope one, about a factor of ten below the bound, and cross relative error one near a condition number of 1e16.](/assets/images/dot2/plain_error.png)
@@ -144,7 +173,7 @@ fn two_product(a: f64, b: f64) -> (f64, f64) {
 ```
 
 This is Algorithm 3.5 (TwoProductFMA) of the paper.
-In the example above, `two_product(n + 1, n + 1)` returns $$(2^{54} + 2^{28},\ 1)$$: the lost 1 is back.
+In the example above, `two_product(m + 1, m + 1)` returns $$(2^{54} + 2^{28},\ 1)$$: the lost 1 is back.
 
 ## Dot2
 
