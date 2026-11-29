@@ -243,20 +243,8 @@ The plain result is $$p_3 = 0$$, its error is 1.25, and `p + s` returns the exac
 
 ### What still rounds
 
-If $$\eqref{eq:identity}$$ is exact, where does Dot2 lose anything?
-Only in two places: the additions that accumulate `s`, and the final `p + s`.
-
-The terms of `s` are rounding errors, so each is smaller than the quantity it came from by a factor of $$\mathrm{eps}$$:
-
-$$
-\lvert r_k \rvert \le \mathrm{eps}\, \lvert h_k \rvert, \qquad \lvert q_k \rvert \le \mathrm{eps}\, \lvert p_k \rvert.
-$$
-
-Their absolute values add up to something of order $$n\,\mathrm{eps}\, \lvert x \rvert^\top \lvert y \rvert$$, the same size as the plain error bound.
-Summing them with ordinary floating-point additions commits a relative error of order $$n\,\mathrm{eps}$$ again, so the error of `s` is of order $$(n\,\mathrm{eps})^2 \lvert x \rvert^\top \lvert y \rvert$$.
-The final addition rounds $$p + s$$ once, which costs a relative $$\mathrm{eps}$$ of the result.
-
-That sketch is mine; the paper proves the precise statement (Proposition 5.5, if no underflow occurs):
+Since $$\eqref{eq:identity}$$ is exact, Dot2 loses accuracy in only two places: the additions that accumulate `s`, and the final `p + s`.
+The paper bounds the result (Proposition 5.5, if no underflow occurs):
 
 $$
 \lvert \mathrm{res} - x^\top y \rvert \le \mathrm{eps}\, \lvert x^\top y \rvert + \gamma_n^2\, \lvert x \rvert^\top \lvert y \rvert.
@@ -265,17 +253,7 @@ $$
 
 The first term is the unavoidable rounding of the result to a double.
 The second is the plain bound $$\eqref{eq:plain-bound}$$ with one more factor of $$\gamma_n$$, which is what a computation with 106 bits would give.
-Dividing $$\eqref{eq:dot2-bound}$$ by $$\lvert x^\top y \rvert$$ gives the relative error:
-
-$$
-\frac{\lvert \mathrm{res} - x^\top y \rvert}{\lvert x^\top y \rvert} \le \mathrm{eps} + \frac{\gamma_n^2}{2}\,\mathrm{cond}.
-\label{eq:dot2-relative}
-$$
-
-The bound $$\eqref{eq:dot2-relative}$$ also says where Dot2 stops helping.
-As long as $$\mathrm{cond}$$ is well below $$1 / \mathrm{eps} \approx 10^{16}$$, the second term is negligible and the result is accurate to the last bit or so.
-Beyond that the error grows like $$\mathrm{eps}^2\, \mathrm{cond}$$, and near $$\mathrm{cond} = 1 / \mathrm{eps}^2 \approx 10^{32}$$ no digit is left.
-Dot2 buys one extra factor of $$\mathrm{eps}$$, not exactness.
+So the result is accurate to the last bit or so as long as $$\mathrm{cond}$$ is well below $$1 / \mathrm{eps} \approx 10^{16}$$, and no digit is left near $$1 / \mathrm{eps}^2 \approx 10^{32}$$.
 The same paper gives DotK for K-fold precision when that is not enough.
 
 ### Measuring it
