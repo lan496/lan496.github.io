@@ -95,8 +95,8 @@ Every factor of ten in $$\mathrm{cond}$$ costs one decimal digit, and at $$\math
 ## 2Sum: the rounding error of a sum is a double
 
 Let $$a$$ and $$b$$ be doubles, and let $$x = \mathrm{fl}(a + b)$$ be their floating-point sum.
-The operands are given exactly, $$a = \mathrm{fl}(a)$$ and $$b = \mathrm{fl}(b)$$; the only rounding is in the addition.
-The rounding error $$y = a + b - x$$ is itself a double, and it can be computed with five more floating-point operations:
+The operands are exact; the only rounding is in the addition.
+The rounding error $$y = a + b - x$$ is itself a double, and five more floating-point operations compute it:
 
 ```rust
 /// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly.
@@ -109,125 +109,45 @@ fn two_sum(a: f64, b: f64) -> (f64, f64) {
 ```
 
 This is 2Sum.
-The pair $$(x, y)$$ represents $$a + b$$ with no error at all, which is why the operation is called an error-free transformation.
-For example, `two_sum(0.1, 0.2)` returns `(0.30000000000000004, -2.7755575615628914e-17)`: the familiar wrong digit and, next to it, exactly how wrong it is.
+The pair $$(x, y)$$ represents $$a + b$$ with no error, which is why it is called an error-free transformation.
+It holds under round-to-nearest, the IEEE 754 default, as long as the sum does not overflow.
 
-The rest of this section explains the five operations first, and then why the error is a double at all.
+### Why the error is a double
 
-### A worked example
+The figure shows $$a \ge b > 0$$ for toy doubles with 6 significant bits where a real double has 53.
 
-Near $$10^{16}$$, consecutive doubles are 2 apart: $$10^{16}$$, $$10^{16} + 2$$, $$10^{16} + 4$$, and so on.
-Take $$a = 10^{16}$$ and $$b = 3.25$$.
-The exact sum $$10^{16} + 3.25$$ is not a double, and the nearest one is $$10^{16} + 4$$.
-The addition was asked to add 3.25 and added 4 instead, which is 0.75 too much, so the rounding error is $$-0.75$$.
+![Bit layout of a floating-point addition with 6-bit toy doubles. a = 45 occupies six bits. b = 5.375 also occupies six bits, shifted three places to the right. The exact sum 50.375 needs nine bits. x = 50 keeps the leading six, and the error y = 0.375 is the three remaining bits, which are the low bits of b.](/assets/images/dot2/two_sum_bits.png)
 
-The remaining lines of `two_sum` find that number using only doubles:
+The exact sum needs more bits than a double has.
+The addition keeps the leading ones as $$x$$, and the error $$y$$ is what is left over on the right: the low bits of $$b$$ that $$x$$ has no room for.
+Those are fewer bits than $$b$$ itself has, so they fit in a double.
+When the sum is rounded up instead of down, $$y$$ is that leftover minus one unit of the last bit of $$x$$, which is still a whole number of units of $$b$$ and still no larger than $$b$$ in magnitude.
+
+### How the five operations find it
+
+Near $$10^{16}$$, consecutive doubles are 2 apart.
+For $$a = 10^{16}$$ and $$b = 3.25$$, the addition returns $$10^{16} + 4$$: it was asked to add 3.25 and added 4, so the error is $$-0.75$$.
 
 | operation | value | what it means |
 | --- | --- | --- |
 | `x = a + b` | $$10^{16} + 4$$ | the rounded sum |
 | `z = x - a` | $$4$$ | what was actually added to `a` |
-| `x - z` | $$10^{16}$$ | what remains of `x` without that: `a` came through unchanged |
-| `a - (x - z)` | $$0$$ | so `a` lost nothing |
+| `x - z` | $$10^{16}$$ | what remains of `x` without that |
+| `a - (x - z)` | $$0$$ | `a` lost nothing |
 | `b - z` | $$-0.75$$ | `b` was 3.25, and 4 was added in its place |
 | `y`, their sum | $$-0.75$$ | the rounding error |
 
-Indeed $$x + y = 10^{16} + 4 - 0.75 = a + b$$.
-
-Now swap the operands, $$a = 3.25$$ and $$b = 10^{16}$$.
-The sum `x` is the same, but the lines play out differently:
-
-| operation | value | what it means |
-| --- | --- | --- |
-| `x = a + b` | $$10^{16} + 4$$ | the rounded sum |
-| `z = x - a` | $$10^{16}$$ | the exact value $$10^{16} + 0.75$$ is not a double, so this subtraction rounds |
-| `x - z` | $$4$$ | what remains of `x` without `z` |
-| `a - (x - z)` | $$-0.75$$ | `a` was 3.25, and 4 arrived in its place |
-| `b - z` | $$0$$ | `b` came through unchanged |
-| `y`, their sum | $$-0.75$$ | the rounding error |
-
-The answer is the same, although `z` was rounded on the way.
-The next subsection explains why that does no harm.
-
-### The idea: split the sum into two shares
-
-Read the rounded sum `x` as made of two shares: `z`, credited to `b`, and `x - z`, credited to `a`.
-The two shares add up to `x` by construction.
-Then compare each operand with its share:
+The operations split `x` into two shares, `z` credited to `b` and `x - z` credited to `a`, and compare each operand with its share:
 
 $$
 \underbrace{a - (x - z)}_{\text{what } a \text{ lost}} + \underbrace{b - z}_{\text{what } b \text{ lost}} = a + b - x.
 \label{eq:shares}
 $$
 
-As a statement about real numbers, $$\eqref{eq:shares}$$ is true for every $$z$$ whatsoever: $$z$$ cancels.
-So the formula cannot give a wrong answer because of how the sum is split.
-It can only go wrong if one of its own subtractions or its final addition rounds.
-
-That is what the choice `z = x - a` is for.
-It makes `z` the share that `b` appears to have in `x`, so each share is nearly equal to its operand, and the difference of two nearly equal doubles is a double: in the first example $$3.25 - 4$$, in the second $$3.25 - 4$$ again, with the roles exchanged.
-The subtraction that computes `z` itself may round, as it did in the second example, and this is harmless, because $$\eqref{eq:shares}$$ holds for any $$z$$.
-
-I checked this on 300,000 random pairs of doubles.
-The subtraction `z = x - a` rounded in 46% of them.
-The other four operations, `x - z`, `a - (x - z)`, `b - z`, and the final addition, never rounded.
-That these four are exact for all inputs is the theorem behind 2Sum; I have not reproduced its proof here.
-
-The Wikipedia article writes the same computation with the roles of `a` and `b` swapped (it subtracts `b` first); both orders work, since the idea is symmetric.
-
-The guarantee holds under round-to-nearest, which is the IEEE 754 default, as long as the sum does not overflow.
-
-### Why the error is a double
-
-The figure shows the situation for $$a \ge b > 0$$, with toy doubles that have 6 significant bits where a real double has 53.
-
-![Bit layout of a floating-point addition with 6-bit toy doubles. a = 45 occupies six bits. b = 5.375 also occupies six bits, shifted three places to the right. The exact sum 50.375 needs nine bits. x = 50 keeps the leading six, and the error y = 0.375 is the three remaining bits, which are the low bits of b.](/assets/images/dot2/two_sum_bits.png)
-
-$$a$$ and $$b$$ each fit in 6 bits, but $$b$$ is smaller, so its bits sit further to the right.
-The exact sum $$a + b$$ needs 9 bits, which is more than a toy double has.
-The addition keeps the leading 6 bits as $$x$$.
-The error $$y$$ is what is left over on the right: the low bits of $$b$$ that $$x$$ has no room for.
-Those are fewer bits than $$b$$ itself has, so they fit in a toy double.
-
-In the figure the sum is rounded down.
-When it is rounded up, $$x$$ is larger by one unit of its last bit, and $$y$$ is the leftover minus that unit.
-It is then negative, but still a whole number of units of $$b$$ and still no larger than $$b$$ in magnitude.
-
-The general argument covers both cases and rests on two facts.
-Recall that a double is an integer of at most 53 bits times a power of two,
-
-$$
-v = M \cdot 2^{e}, \qquad \lvert M \rvert < 2^{53},
-\label{eq:double}
-$$
-
-and call $$2^e$$ the unit of $$v$$: the spacing of the grid that $$v$$ sits on.
-Let $$b$$ be the smaller operand in magnitude, with unit $$u$$, so that $$b = M_b\, u$$.
-
-**The error is a whole number of units of $$b$$.**
-The larger operand $$a$$ sits on the same grid or a coarser one, so it is a whole multiple of $$u$$.
-So is the rounded sum $$x$$.
-(If the operands nearly cancel, $$x$$ can be smaller than $$b$$, but then the sum is exact and there is nothing to show.)
-A sum of whole multiples of $$u$$ is a whole multiple of $$u$$, so
-
-$$
-y = a + b - x = K u \quad \text{for some integer } K.
-\label{eq:error-grid}
-$$
-
-**The error is no larger than $$b$$.**
-The addition returns the double nearest to $$a + b$$.
-But $$a$$ is a double too, and its distance from $$a + b$$ is exactly $$\lvert b \rvert$$.
-The nearest double cannot be farther away than that one, so $$\lvert y \rvert \le \lvert b \rvert$$.
-
-Put together, $$\lvert K \rvert u \le \lvert M_b \rvert u$$, so $$\lvert K \rvert \le \lvert M_b \rvert < 2^{53}$$.
-The integer $$K$$ fits in 53 bits, and $$y = K u$$ has the form $$\eqref{eq:double}$$: it is a double.
-
-In the worked example, count in quarters.
-$$b = 3.25$$ is 13 quarters.
-$$a = 10^{16}$$ and $$x = 10^{16} + 4$$ are integers, so they are whole numbers of quarters as well.
-The error $$-0.75$$ is $$-3$$ quarters, and 3 is no more than 13.
-Whatever precision was enough to write down $$b$$ is enough to write down the error.
+In real numbers $$\eqref{eq:shares}$$ holds for every $$z$$, because $$z$$ cancels.
+The choice `z = x - a` matters only because it makes each share nearly equal to its operand, so that the subtractions in $$\eqref{eq:shares}$$ do not round.
+The subtraction for `z` itself may round, which is harmless: with the operands swapped, `z` rounds to $$10^{16}$$ and `y` is still $$-0.75$$.
+That the result is exact for all inputs is the theorem behind 2Sum; I do not prove it here.
 
 ## Dekker's version and Knuth's version
 
