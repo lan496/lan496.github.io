@@ -13,3 +13,31 @@ search: false
     color: #A6CE39;
   }
 }
+
+// Posts: the theme reserves a 300px column on each side of the text. Drop the left one and
+// keep a narrow one on the right for the table of contents.
+$article-max-width: 1100px;
+
+.article {
+  #main,
+  .masthead__inner-wrap,
+  .page__footer footer {
+    @include breakpoint($x-large) {
+      max-width: $article-max-width;
+    }
+  }
+
+  .page {
+    @include breakpoint($large) {
+      width: 100%;
+      padding-inline-end: $right-sidebar-width-narrow;
+    }
+  }
+
+  .sidebar__right {
+    @include breakpoint($x-large) {
+      width: $right-sidebar-width-narrow;
+      margin-inline-end: -1 * $right-sidebar-width-narrow;
+    }
+  }
+}
