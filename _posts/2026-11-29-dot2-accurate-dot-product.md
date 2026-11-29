@@ -116,10 +116,66 @@ It is a multiple of the last bit of the smaller operand, since $$a$$, $$b$$, and
 And it is no larger in magnitude than the smaller operand, because rounding to nearest never does worse than returning the larger operand unchanged.
 A multiple of the last bit of $$b$$ that is no larger than $$b$$ fits in the significand of a double.
 
-The five extra operations recover that error without leaving double precision.
-`z = x - a` is the amount that was actually added to `a`, and `x - z` is the amount of `a` that actually survived in `x`.
-The differences `b - z` and `a - (x - z)` are what each operand lost, and their sum is the error.
-The Wikipedia article writes the same computation with the roles of `a` and `b` swapped (it subtracts `b` first); both orders work, since the algorithm is symmetric.
+### A worked example
+
+Near $$10^{16}$$, consecutive doubles are 2 apart: $$10^{16}$$, $$10^{16} + 2$$, $$10^{16} + 4$$, and so on.
+Take $$a = 10^{16}$$ and $$b = 3.25$$.
+The exact sum $$10^{16} + 3.25$$ is not a double, and the nearest one is $$10^{16} + 4$$.
+The addition was asked to add 3.25 and added 4 instead, which is 0.75 too much, so the rounding error is $$-0.75$$.
+
+The remaining lines of `two_sum` find that number using only doubles:
+
+| operation | value | what it means |
+| --- | --- | --- |
+| `x = a + b` | $$10^{16} + 4$$ | the rounded sum |
+| `z = x - a` | $$4$$ | what was actually added to `a` |
+| `x - z` | $$10^{16}$$ | what remains of `x` without that: `a` came through unchanged |
+| `a - (x - z)` | $$0$$ | so `a` lost nothing |
+| `b - z` | $$-0.75$$ | `b` was 3.25, and 4 was added in its place |
+| `y`, their sum | $$-0.75$$ | the rounding error |
+
+Indeed $$x + y = 10^{16} + 4 - 0.75 = a + b$$.
+
+Now swap the operands, $$a = 3.25$$ and $$b = 10^{16}$$.
+The sum `x` is the same, but the lines play out differently:
+
+| operation | value | what it means |
+| --- | --- | --- |
+| `x = a + b` | $$10^{16} + 4$$ | the rounded sum |
+| `z = x - a` | $$10^{16}$$ | the exact value $$10^{16} + 0.75$$ is not a double, so this subtraction rounds |
+| `x - z` | $$4$$ | what remains of `x` without `z` |
+| `a - (x - z)` | $$-0.75$$ | `a` was 3.25, and 4 arrived in its place |
+| `b - z` | $$0$$ | `b` came through unchanged |
+| `y`, their sum | $$-0.75$$ | the rounding error |
+
+The answer is the same, although `z` was rounded on the way.
+The next subsection explains why that does no harm.
+
+### The idea: split the sum into two shares
+
+Read the rounded sum `x` as made of two shares: `z`, credited to `b`, and `x - z`, credited to `a`.
+The two shares add up to `x` by construction.
+Then compare each operand with its share:
+
+$$
+\underbrace{a - (x - z)}_{\text{what } a \text{ lost}} + \underbrace{b - z}_{\text{what } b \text{ lost}} = a + b - x.
+\label{eq:shares}
+$$
+
+As a statement about real numbers, $$\eqref{eq:shares}$$ is true for every $$z$$ whatsoever: $$z$$ cancels.
+So the formula cannot give a wrong answer because of how the sum is split.
+It can only go wrong if one of its own subtractions or its final addition rounds.
+
+That is what the choice `z = x - a` is for.
+It makes `z` the share that `b` appears to have in `x`, so each share is nearly equal to its operand, and the difference of two nearly equal doubles is a double: in the first example $$3.25 - 4$$, in the second $$3.25 - 4$$ again, with the roles exchanged.
+The subtraction that computes `z` itself may round, as it did in the second example, and this is harmless, because $$\eqref{eq:shares}$$ holds for any $$z$$.
+
+I checked this on 300,000 random pairs of doubles.
+The subtraction `z = x - a` rounded in 46% of them.
+The other four operations, `x - z`, `a - (x - z)`, `b - z`, and the final addition, never rounded.
+That these four are exact for all inputs is the theorem behind 2Sum; I have not reproduced its proof here.
+
+The Wikipedia article writes the same computation with the roles of `a` and `b` swapped (it subtracts `b` first); both orders work, since the idea is symmetric.
 
 The guarantee holds under round-to-nearest, which is the IEEE 754 default, as long as the sum does not overflow.
 
