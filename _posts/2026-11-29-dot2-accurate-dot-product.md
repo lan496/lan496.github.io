@@ -35,6 +35,7 @@ The last term cancels everything that is left.
 
 The example is one instance of a general fact.
 The following bound is a theorem about the plain loop: it holds for every pair of vectors of doubles, whatever their values, as long as nothing overflows or underflows.
+Its derivation is in the [appendix](#appendix-where-the-plain-bound-comes-from).
 
 Let $$x$$ and $$y$$ have length $$n$$, let $$x^\top y$$ be the exact dot product, and let $$\mathrm{res}$$ be what the plain loop returns.
 Then
@@ -71,73 +72,6 @@ $$
 
 If all terms have the same sign, nothing cancels, $$\mathrm{cond} = 2$$, and the plain loop is accurate to about $$\gamma_n$$.
 The factor 2 in the definition $$\eqref{eq:cond}$$ is a convention: it makes $$\mathrm{cond}$$ the factor by which a relative perturbation of all the entries of $$x$$ and $$y$$ can be amplified in the result.
-
-### Where the bound comes from
-
-The derivation of $$\eqref{eq:plain-bound}$$ needs one property of floating-point arithmetic.
-Each operation returns the exact result with a relative error of at most $$\mathrm{eps}$$:
-
-$$
-\mathrm{fl}(a + b) = (a + b)(1 + \delta), \qquad \mathrm{fl}(a b) = a b\,(1 + \delta), \qquad \lvert \delta \rvert \le \mathrm{eps}.
-\label{eq:model}
-$$
-
-This is what rounding to nearest means, as long as nothing overflows or underflows.
-
-Now follow the plain loop.
-Let $$s_k$$ be the running sum after $$k$$ terms, $$\delta_k$$ the relative error of the $$k$$-th product, and $$\varepsilon_k$$ that of the $$k$$-th addition.
-By $$\eqref{eq:model}$$,
-
-$$
-\begin{aligned}
-s_1 &= x_1 y_1 (1 + \delta_1), \\
-s_k &= \bigl( s_{k-1} + x_k y_k (1 + \delta_k) \bigr)(1 + \varepsilon_k) \quad (k = 2, \dots, n).
-\end{aligned}
-\label{eq:recurrence}
-$$
-
-Unrolling the recurrence for $$n = 3$$ shows the pattern:
-
-$$
-\begin{aligned}
-\mathrm{res} = s_3
-&= x_1 y_1 (1 + \delta_1)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
-&+ x_2 y_2 (1 + \delta_2)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
-&+ x_3 y_3 (1 + \delta_3)(1 + \varepsilon_3).
-\end{aligned}
-\label{eq:unrolled}
-$$
-
-Each term $$x_k y_k$$ appears exactly once, multiplied by one factor for its own product and one factor for every addition it passes through afterwards.
-For general $$n$$ no term collects more than $$n$$ such factors.
-
-A product of $$n$$ factors, each within $$\mathrm{eps}$$ of 1, is within about $$n\,\mathrm{eps}$$ of 1.
-The precise version, with the higher-order terms included, is
-
-$$
-\prod_{i=1}^{n} (1 + \delta_i) = 1 + \theta, \qquad \lvert \theta \rvert \le \frac{n\,\mathrm{eps}}{1 - n\,\mathrm{eps}} = \gamma_n,
-\label{eq:gamma}
-$$
-
-which is where $$\gamma_n$$ comes from.
-So the computed result is the exact dot product of slightly perturbed terms,
-
-$$
-\mathrm{res} = \sum_{k=1}^{n} x_k y_k (1 + \theta_k), \qquad \lvert \theta_k \rvert \le \gamma_n.
-\label{eq:perturbed}
-$$
-
-Subtracting $$x^\top y = \sum_k x_k y_k$$ and taking absolute values gives
-
-$$
-\lvert \mathrm{res} - x^\top y \rvert = \Bigl\lvert \sum_{k=1}^{n} x_k y_k\, \theta_k \Bigr\rvert \le \gamma_n \sum_{k=1}^{n} \lvert x_k y_k \rvert,
-$$
-
-which is $$\eqref{eq:plain-bound}$$.
-
-The last step is where cancellation enters.
-The perturbations $$\theta_k$$ have unrelated signs, so the errors $$x_k y_k \theta_k$$ do not cancel even when the terms $$x_k y_k$$ do.
-That is why the right-hand side has $$\lvert x \rvert^\top \lvert y \rvert$$ and not $$\lvert x^\top y \rvert$$.
 
 ### The bound applied to the example
 
@@ -388,3 +322,70 @@ For the transformation that takes the basis of the issue to its reduced cell, I 
 
 Every entry computed by Dot2 equals the exact product rounded to a double.
 Its absolute bound of $$1.4 \times 10^{-24}$$ is far below anything the reduction compares, so for this use it behaves as an exact product.
+
+## Appendix: where the plain bound comes from
+
+The derivation of $$\eqref{eq:plain-bound}$$ needs one property of floating-point arithmetic.
+Each operation returns the exact result with a relative error of at most $$\mathrm{eps}$$:
+
+$$
+\mathrm{fl}(a + b) = (a + b)(1 + \delta), \qquad \mathrm{fl}(a b) = a b\,(1 + \delta), \qquad \lvert \delta \rvert \le \mathrm{eps}.
+\label{eq:model}
+$$
+
+This is what rounding to nearest means, as long as nothing overflows or underflows.
+
+Now follow the plain loop.
+Let $$s_k$$ be the running sum after $$k$$ terms, $$\delta_k$$ the relative error of the $$k$$-th product, and $$\varepsilon_k$$ that of the $$k$$-th addition.
+By $$\eqref{eq:model}$$,
+
+$$
+\begin{aligned}
+s_1 &= x_1 y_1 (1 + \delta_1), \\
+s_k &= \bigl( s_{k-1} + x_k y_k (1 + \delta_k) \bigr)(1 + \varepsilon_k) \quad (k = 2, \dots, n).
+\end{aligned}
+\label{eq:recurrence}
+$$
+
+Unrolling the recurrence for $$n = 3$$ shows the pattern:
+
+$$
+\begin{aligned}
+\mathrm{res} = s_3
+&= x_1 y_1 (1 + \delta_1)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
+&+ x_2 y_2 (1 + \delta_2)(1 + \varepsilon_2)(1 + \varepsilon_3) \\
+&+ x_3 y_3 (1 + \delta_3)(1 + \varepsilon_3).
+\end{aligned}
+\label{eq:unrolled}
+$$
+
+Each term $$x_k y_k$$ appears exactly once, multiplied by one factor for its own product and one factor for every addition it passes through afterwards.
+For general $$n$$ no term collects more than $$n$$ such factors.
+
+A product of $$n$$ factors, each within $$\mathrm{eps}$$ of 1, is within about $$n\,\mathrm{eps}$$ of 1.
+The precise version, with the higher-order terms included, is
+
+$$
+\prod_{i=1}^{n} (1 + \delta_i) = 1 + \theta, \qquad \lvert \theta \rvert \le \frac{n\,\mathrm{eps}}{1 - n\,\mathrm{eps}} = \gamma_n,
+\label{eq:gamma}
+$$
+
+which is where $$\gamma_n$$ comes from.
+So the computed result is the exact dot product of slightly perturbed terms,
+
+$$
+\mathrm{res} = \sum_{k=1}^{n} x_k y_k (1 + \theta_k), \qquad \lvert \theta_k \rvert \le \gamma_n.
+\label{eq:perturbed}
+$$
+
+Subtracting $$x^\top y = \sum_k x_k y_k$$ and taking absolute values gives
+
+$$
+\lvert \mathrm{res} - x^\top y \rvert = \Bigl\lvert \sum_{k=1}^{n} x_k y_k\, \theta_k \Bigr\rvert \le \gamma_n \sum_{k=1}^{n} \lvert x_k y_k \rvert,
+$$
+
+which is $$\eqref{eq:plain-bound}$$.
+
+The last step is where cancellation enters.
+The perturbations $$\theta_k$$ have unrelated signs, so the errors $$x_k y_k \theta_k$$ do not cancel even when the terms $$x_k y_k$$ do.
+That is why the right-hand side has $$\lvert x \rvert^\top \lvert y \rvert$$ and not $$\lvert x^\top y \rvert$$.
