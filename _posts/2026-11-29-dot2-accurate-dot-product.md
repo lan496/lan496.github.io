@@ -204,7 +204,7 @@ At the end of the loop, `p` is the plain dot product, bit for bit.
 
 `s` collects what those operations throw away: `r` is the rounding error of the product, and `q` is the rounding error of adding it to `p`.
 
-## The identity behind it
+### The identity behind it
 
 Write $$h_k$$, $$r_k$$, $$p_k$$, $$q_k$$ for the values after the $$k$$-th term, with $$p_1 = h_1$$.
 The two error-free transformations say, exactly,
@@ -241,7 +241,7 @@ The trace of the example shows it:
 
 The plain result is $$p_3 = 0$$, its error is 1.25, and `p + s` returns the exact answer 1.25.
 
-## What still rounds
+### What still rounds
 
 If $$\eqref{eq:identity}$$ is exact, where does Dot2 lose anything?
 Only in two places: the additions that accumulate `s`, and the final `p + s`.
@@ -278,7 +278,7 @@ Beyond that the error grows like $$\mathrm{eps}^2\, \mathrm{cond}$$, and near $$
 Dot2 buys one extra factor of $$\mathrm{eps}$$, not exactness.
 The same paper gives DotK for K-fold precision when that is not enough.
 
-## Measuring it
+### Measuring it
 
 I generated dot products of length 10 with prescribed cancellation and compared both algorithms against rational arithmetic in Python.
 The table shows the median relative error; each sample is assigned to the nearest label on a logarithmic scale.
@@ -297,7 +297,7 @@ The table shows the median relative error; each sample is assigned to the neares
 The Dot2 column is the plain column shifted down by sixteen orders of magnitude, with a floor near $$\mathrm{eps} = 1.1 \times 10^{-16}$$.
 Up to $$\mathrm{cond} = 10^{12}$$, every one of the Dot2 results in the sample was within $$\mathrm{eps}$$ relative error of the exact value.
 
-## What it costs
+### What it costs
 
 Per term, the plain loop does a multiplication and an addition.
 Dot2 does a multiplication, a fused multiply-add, the six operations of 2Sum, and two more additions: ten operations instead of two, no branches, no extra memory, and no sorting of the input.
