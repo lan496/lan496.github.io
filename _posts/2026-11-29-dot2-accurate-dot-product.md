@@ -94,7 +94,8 @@ Every factor of ten in $$\mathrm{cond}$$ costs one decimal digit, and at $$\math
 
 ## 2Sum: the rounding error of a sum is a double
 
-Let $$x = \mathrm{fl}(a + b)$$ be the floating-point sum of two doubles.
+Let $$a$$ and $$b$$ be doubles, and let $$x = \mathrm{fl}(a + b)$$ be their floating-point sum.
+The operands are given exactly, $$a = \mathrm{fl}(a)$$ and $$b = \mathrm{fl}(b)$$; the only rounding is in the addition.
 The rounding error $$y = a + b - x$$ is itself a double, and it can be computed with five more floating-point operations:
 
 ```rust
@@ -178,7 +179,21 @@ The guarantee holds under round-to-nearest, which is the IEEE 754 default, as lo
 
 ### Why the error is a double
 
-The claim that $$y = a + b - x$$ is always a double follows from two facts.
+The figure shows the situation for $$a \ge b > 0$$, with toy doubles that have 6 significant bits where a real double has 53.
+
+![Bit layout of a floating-point addition with 6-bit toy doubles. a = 45 occupies six bits. b = 5.375 also occupies six bits, shifted three places to the right. The exact sum 50.375 needs nine bits. x = 50 keeps the leading six, and the error y = 0.375 is the three remaining bits, which are the low bits of b.](/assets/images/dot2/two_sum_bits.png)
+
+$$a$$ and $$b$$ each fit in 6 bits, but $$b$$ is smaller, so its bits sit further to the right.
+The exact sum $$a + b$$ needs 9 bits, which is more than a toy double has.
+The addition keeps the leading 6 bits as $$x$$.
+The error $$y$$ is what is left over on the right: the low bits of $$b$$ that $$x$$ has no room for.
+Those are fewer bits than $$b$$ itself has, so they fit in a toy double.
+
+In the figure the sum is rounded down.
+When it is rounded up, $$x$$ is larger by one unit of its last bit, and $$y$$ is the leftover minus that unit.
+It is then negative, but still a whole number of units of $$b$$ and still no larger than $$b$$ in magnitude.
+
+The general argument covers both cases and rests on two facts.
 Recall that a double is an integer of at most 53 bits times a power of two,
 
 $$
