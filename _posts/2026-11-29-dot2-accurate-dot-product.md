@@ -85,6 +85,7 @@ The condition number $$\eqref{eq:cond}$$ is $$5.8 \times 10^{16}$$.
 The bound is a worst case, but it is not pessimistic.
 The figure shows the measured relative error of the plain loop for 2000 random dot products of length 10, generated with a prescribed amount of cancellation and compared against rational arithmetic.
 The dashed line is the right-hand side of $$\eqref{eq:plain-relative}$$.
+The [second appendix](#appendix-how-the-figure-is-generated) describes how the dot products are generated.
 
 ![Relative error of the plain dot product against the condition number, on logarithmic axes. The points follow a straight line of slope one, about a factor of ten below the bound, and cross relative error one near a condition number of 1e16.](/assets/images/dot2/plain_error.png)
 
@@ -389,3 +390,37 @@ which is $$\eqref{eq:plain-bound}$$.
 The last step is where cancellation enters.
 The perturbations $$\theta_k$$ have unrelated signs, so the errors $$x_k y_k \theta_k$$ do not cancel even when the terms $$x_k y_k$$ do.
 That is why the right-hand side has $$\lvert x \rvert^\top \lvert y \rvert$$ and not $$\lvert x^\top y \rvert$$.
+
+## Appendix: how the figure is generated
+
+The figure needs dot products whose condition number is spread evenly, on a logarithmic scale, from 1 to $$10^{20}$$.
+Random vectors do not provide them: their terms rarely cancel, so their condition numbers stay small.
+The cancellation has to be built in.
+The construction below follows the idea of the generator GenDot in the paper.
+
+Each of the 2000 samples is a pair of vectors of length $$n = 10$$, generated in three steps.
+
+1. Draw a number of bits $$b$$ uniformly from $$[2, 66]$$. The sample is meant to have a condition number of roughly $$2^b$$.
+2. Fill the first five entries with large terms. For $$k = 1, \dots, 5$$, draw an exponent $$e_k$$ uniformly from $$[0, b/2]$$, with $$e_1 = b/2$$ so that the largest size is always present, and set $$x_k = u\, 2^{e_k}$$ and $$y_k = u'\, 2^{e_k}$$ with $$u$$ and $$u'$$ uniform in $$(-1, 1)$$. The products $$x_k y_k$$ are then as large as $$2^b$$.
+3. Fill the last five entries so that they cancel the first five. For $$k = 6, \dots, 10$$, let the exponent $$e_k$$ decrease linearly from $$b/2$$ to 0, draw $$x_k = u\, 2^{e_k}$$ and a target $$t_k = u'\, 2^{e_k}$$, and choose $$y_k$$ so that the partial dot product up to $$k$$ equals the target:
+
+$$
+y_k = \mathrm{fl}\!\left( \frac{t_k - \sum_{j < k} x_j y_j}{x_k} \right).
+\label{eq:gendot}
+$$
+
+The sum in $$\eqref{eq:gendot}$$ is evaluated exactly, in rational arithmetic, and only the quotient is rounded to a double.
+The targets shrink from $$2^{b/2}$$ to order 1, so the final dot product is of order 1 while its terms are as large as $$2^b$$.
+
+Once the vectors are fixed, they are ordinary doubles, and everything about them is measured, not assumed.
+Every double is a rational number, so Python's `fractions.Fraction` gives the exact dot product $$x^\top y$$ and the exact $$\lvert x \rvert^\top \lvert y \rvert$$ of the vectors as generated.
+From these, each point in the figure is:
+
+- horizontally, the condition number $$\eqref{eq:cond}$$ of the sample, computed exactly. The value $$2^b$$ of step 1 only steers the generator and is not plotted.
+- vertically, the relative error $$\lvert \mathrm{res} - x^\top y \rvert / \lvert x^\top y \rvert$$, where $$\mathrm{res}$$ is the result of the plain loop in Python floats, which are IEEE doubles like `f64` in Rust. The difference is also taken exactly.
+
+A sample whose exact dot product or whose error is zero cannot be drawn on logarithmic axes and would be skipped; none of the 2000 was.
+A few samples have a condition number above $$10^{20}$$ and fall outside the frame.
+The random seed is fixed, so the figure is reproducible.
+
+The script is [`_scripts/dot2_plain_error.py`](https://github.com/lan496/lan496.github.io/blob/main/_scripts/dot2_plain_error.py) in the repository of this site.
